@@ -5,10 +5,25 @@ karting track and get a driveable, physics-simulated track with optimal racing
 lines, corner-by-corner coaching, and F1-style telemetry. Browser-only, no
 backend.
 
-## Status: Phase 1 — Track Builder
+## Status: Phase 2 — Racing Line + Coaching
 
-Any track image → clean, calibrated vector track model. This is the foundation
-every other module consumes.
+**Phase 2 (current):** the Analyze view computes an optimal racing line over
+any track model and explains it.
+
+- Minimum-curvature racing line (linearized curvature QP, coarse-to-fine
+  projected Gauss-Seidel) bounded by track edges minus kart width
+- Speed profile from a point-mass grip model (friction circle + engine power),
+  forward/backward passes around the closed lap
+- Phase overlay on the track map: braking red, cornering yellow, throttle green
+- Auto corner detection via curvature analysis — numbered corners with
+  entry/apex/exit speeds, minimum radius, and braking distance
+- Speed-vs-distance trace synced with the track map (hover to scrub)
+- Rule-based coaching: compare a lap to the optimal and get per-corner advice
+  with estimated time costs ("Braking 20m early into T2 — costing ~0.32s");
+  demonstrated with a synthetic driver until Phase 3 adds real driving
+
+**Phase 1:** any track image → clean, calibrated vector track model. This is
+the foundation every other module consumes.
 
 - Image upload (photo / satellite screenshot / hand-drawn map)
 - Boundary extraction via OpenCV.js (edge detection + contours), user-guided,

@@ -1,6 +1,13 @@
 import { catmullRomClosed, leftNormalsClosed } from "../track/spline";
 import type { ExtractedContour } from "../track/extraction";
 import type { Vec2 } from "../track/types";
+import type { PhaseKind } from "../optimizer/speedProfile";
+
+export const PHASE_COLORS: Record<PhaseKind, string> = {
+  brake: "#ff4d5e",
+  corner: "#ffd23d",
+  throttle: "#2ed17e",
+};
 
 /** Screen = image * scale + offset. */
 export interface ViewTransform {
@@ -15,6 +22,16 @@ export function imageToScreen(v: ViewTransform, p: Vec2): Vec2 {
 
 export function screenToImage(v: ViewTransform, p: Vec2): Vec2 {
   return { x: (p.x - v.x) / v.scale, y: (p.y - v.y) / v.scale };
+}
+
+export interface AnalysisOverlay {
+  /** racing line points, image pixels */
+  linePx: Vec2[];
+  /** phase of the segment starting at each line point */
+  phase: PhaseKind[];
+  corners: { number: number; labelPx: Vec2 }[];
+  hoverIdx: number | null;
+  hoverCorner: number | null;
 }
 
 export interface SceneState {
@@ -32,6 +49,8 @@ export interface SceneState {
   calibrationPoints: Vec2[];
   /** in-progress manual centerline */
   manualPoints: Vec2[];
+  /** racing-line analysis overlay (Analyze view) */
+  analysis?: AnalysisOverlay | null;
 }
 
 const SAMPLES_PER_SEGMENT = 12;
@@ -46,7 +65,9 @@ export function drawScene(canvas: HTMLCanvasElement, view: ViewTransform, s: Sce
   if (s.image) {
     ctx.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
     ctx.imageSmoothingEnabled = view.scale < 3;
+    if (s.analysis) ctx.globalAlpha = 0.28;
     ctx.drawImage(s.image, 0, 0);
+    ctx.globalAlpha = 1;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
@@ -65,7 +86,7 @@ export function drawScene(canvas: HTMLCanvasElement, view: ViewTransform, s: Sce
     drawHandles(ctx, view, s.manualPoints, null, "#f5cd42");
   }
 
-  // centerline spline + boundaries
+  // centerline spline + boundaries (+ filled surface in analyze mode)
   if (s.centerline.length >= 3) {
     const sampled = catmullRomClosed(s.centerline, SAMPLES_PER_SEGMENT);
     if (s.showBoundaries && s.leftWidth.length === s.centerline.length) {
@@ -81,10 +102,18 @@ export function drawScene(canvas: HTMLCanvasElement, view: ViewTransform, s: Sce
         left.push({ x: sampled[i].x + normals[i].x * lw, y: sampled[i].y + normals[i].y * lw });
         right.push({ x: sampled[i].x - normals[i].x * rw, y: sampled[i].y - normals[i].y * rw });
       }
-      strokePolyline(ctx, view, left, true, { color: "#ff9f43", width: 2 });
-      strokePolyline(ctx, view, right, true, { color: "#17c0eb", width: 2 });
+      if (s.analysis) {
+        fillSurface(ctx, view, left, right);
+        strokePolyline(ctx, view, left, true, { color: "#454c58", width: 1.5 });
+        strokePolyline(ctx, view, right, true, { color: "#454c58", width: 1.5 });
+      } else {
+        strokePolyline(ctx, view, left, true, { color: "#ff9f43", width: 2 });
+        strokePolyline(ctx, view, right, true, { color: "#17c0eb", width: 2 });
+      }
     }
-    strokePolyline(ctx, view, sampled, true, { color: "#ffffff", width: 2 });
+    if (!s.analysis) {
+      strokePolyline(ctx, view, sampled, true, { color: "#ffffff", width: 2 });
+    }
 
     if (s.startFinishIndex !== null && s.startFinishIndex < s.centerline.length) {
       drawStartFinish(ctx, view, s, s.startFinishIndex);
@@ -93,6 +122,8 @@ export function drawScene(canvas: HTMLCanvasElement, view: ViewTransform, s: Sce
       drawHandles(ctx, view, s.centerline, s.selectedPoint, "#ffffff");
     }
   }
+
+  if (s.analysis) drawAnalysis(ctx, view, s.analysis);
 
   // calibration line
   if (s.calibrationPoints.length > 0) {
@@ -118,6 +149,92 @@ export function drawScene(canvas: HTMLCanvasElement, view: ViewTransform, s: Sce
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+function fillSurface(
+  ctx: CanvasRenderingContext2D,
+  view: ViewTransform,
+  left: Vec2[],
+  right: Vec2[]
+): void {
+  ctx.fillStyle = "#23272e";
+  ctx.beginPath();
+  const l0 = imageToScreen(view, left[0]);
+  ctx.moveTo(l0.x, l0.y);
+  for (let i = 1; i < left.length; i++) {
+    const p = imageToScreen(view, left[i]);
+    ctx.lineTo(p.x, p.y);
+  }
+  ctx.closePath();
+  const r0 = imageToScreen(view, right[right.length - 1]);
+  ctx.moveTo(r0.x, r0.y);
+  for (let i = right.length - 2; i >= 0; i--) {
+    const p = imageToScreen(view, right[i]);
+    ctx.lineTo(p.x, p.y);
+  }
+  ctx.closePath();
+  ctx.fill("evenodd");
+}
+
+function drawAnalysis(
+  ctx: CanvasRenderingContext2D,
+  view: ViewTransform,
+  a: AnalysisOverlay
+): void {
+  const n = a.linePx.length;
+  if (n < 3) return;
+
+  // racing line, colored by phase: group contiguous same-phase runs
+  ctx.lineCap = "round";
+  let runStart = 0;
+  for (let i = 1; i <= n; i++) {
+    const wrapped = i === n;
+    if (wrapped || a.phase[i] !== a.phase[runStart]) {
+      ctx.strokeStyle = PHASE_COLORS[a.phase[runStart]];
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      const p0 = imageToScreen(view, a.linePx[runStart]);
+      ctx.moveTo(p0.x, p0.y);
+      for (let j = runStart + 1; j <= i; j++) {
+        const p = imageToScreen(view, a.linePx[j % n]);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+      runStart = i;
+    }
+  }
+
+  // corner markers
+  for (const c of a.corners) {
+    const p = imageToScreen(view, c.labelPx);
+    const hot = a.hoverCorner === c.number;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, hot ? 13 : 11, 0, Math.PI * 2);
+    ctx.fillStyle = hot ? "#e10600" : "#14161a";
+    ctx.fill();
+    ctx.strokeStyle = hot ? "#ffffff" : "#9aa2ad";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "600 11px -apple-system, system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(c.number), p.x, p.y + 0.5);
+  }
+
+  // hover marker synced with the speed graph
+  if (a.hoverIdx !== null && a.hoverIdx >= 0 && a.hoverIdx < n) {
+    const p = imageToScreen(view, a.linePx[a.hoverIdx]);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+  }
 }
 
 function strokePolyline(

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AnalyzeView } from "./AnalyzeView";
 import { CanvasEditor } from "./CanvasEditor";
 import { downloadText, imageDataFromImage, loadImageFromFile, readTextFile } from "./files";
 import {
@@ -36,6 +37,7 @@ const STAGES: { id: Stage; label: string; hint: string }[] = [
 ];
 
 export function App() {
+  const [mode, setMode] = useState<"build" | "analyze">("build");
   const [stage, setStage] = useState<Stage>("upload");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -297,8 +299,8 @@ export function App() {
 
   // ---------- export ----------
 
-  function exportTrack() {
-    const model: TrackModel = {
+  function buildModel(): TrackModel {
+    return {
       formatVersion: 1,
       name: trackName.trim() || "Untitled Track",
       createdAt: new Date().toISOString(),
@@ -316,6 +318,16 @@ export function App() {
         surface: surfaces[i],
       })),
     };
+  }
+
+  const analyzeModel = useMemo(
+    () => (hasTrack ? buildModel() : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [centerline, leftW, rightW, surfaces, startIdx, m, mpp, trackName, direction, hasTrack, image]
+  );
+
+  function exportTrack() {
+    const model = buildModel();
     const slug = model.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "track";
     downloadText(`${slug}.json`, serializeTrack(model));
   }
@@ -636,6 +648,8 @@ export function App() {
             <button className="primary" onClick={exportTrack}>
               Save track JSON
             </button>
+            <hr />
+            <button onClick={() => setMode("analyze")}>Analyze racing line →</button>
           </>
         );
     }
@@ -649,17 +663,31 @@ export function App() {
         </h1>
         <p className="tagline">Track Builder</p>
         <nav>
+          <p className="nav-group">Build</p>
           {STAGES.map((s, i) => (
             <button
               key={s.id}
-              className={`step ${stage === s.id ? "active" : ""}`}
+              className={`step ${mode === "build" && stage === s.id ? "active" : ""}`}
               disabled={!stageReachable(s.id)}
-              onClick={() => setStage(s.id)}
+              onClick={() => {
+                setMode("build");
+                setStage(s.id);
+              }}
             >
               <span className="step-num">{i + 1}</span>
               {s.label}
             </button>
           ))}
+          <p className="nav-group">Analyze</p>
+          <button
+            className={`step ${mode === "analyze" ? "active" : ""}`}
+            disabled={!hasTrack}
+            title={hasTrack ? undefined : "Build or load a track first"}
+            onClick={() => setMode("analyze")}
+          >
+            <span className="step-num">◈</span>
+            Racing Line
+          </button>
         </nav>
         <div className="sidebar-footer">
           {trackLength !== null && (
@@ -670,22 +698,28 @@ export function App() {
         </div>
       </aside>
 
-      <main className="canvas-area">
-        <CanvasEditor
-          scene={scene}
-          onClickImage={onClickImage}
-          onDoubleClickImage={insertPoint}
-          hitTestPoint={hitTestPoint}
-          onMovePoint={movePoint}
-          cursor={stage === "calibrate" || (stage === "extract" && manualMode) ? "crosshair" : "default"}
-        />
-        {busy && <div className="busy">{busy}</div>}
-      </main>
+      {mode === "analyze" && analyzeModel ? (
+        <AnalyzeView model={analyzeModel} image={image} metersPerPixel={m} />
+      ) : (
+        <>
+          <main className="canvas-area">
+            <CanvasEditor
+              scene={scene}
+              onClickImage={onClickImage}
+              onDoubleClickImage={insertPoint}
+              hitTestPoint={hitTestPoint}
+              onMovePoint={movePoint}
+              cursor={stage === "calibrate" || (stage === "extract" && manualMode) ? "crosshair" : "default"}
+            />
+            {busy && <div className="busy">{busy}</div>}
+          </main>
 
-      <section className="panel">
-        {renderPanel()}
-        {error && <p className="error">{error}</p>}
-      </section>
+          <section className="panel">
+            {renderPanel()}
+            {error && <p className="error">{error}</p>}
+          </section>
+        </>
+      )}
     </div>
   );
 }
