@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnalyzeView } from "./AnalyzeView";
 import { CanvasEditor } from "./CanvasEditor";
+import { DriveView } from "./DriveView";
 import { downloadText, imageDataFromImage, loadImageFromFile, readTextFile } from "./files";
 import {
   DEFAULT_EXTRACTION,
@@ -37,7 +38,7 @@ const STAGES: { id: Stage; label: string; hint: string }[] = [
 ];
 
 export function App() {
-  const [mode, setMode] = useState<"build" | "analyze">("build");
+  const [mode, setMode] = useState<"build" | "analyze" | "drive">("build");
   const [stage, setStage] = useState<Stage>("upload");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -688,6 +689,15 @@ export function App() {
             <span className="step-num">◈</span>
             Racing Line
           </button>
+          <button
+            className={`step ${mode === "drive" ? "active" : ""}`}
+            disabled={!hasTrack}
+            title={hasTrack ? undefined : "Build or load a track first"}
+            onClick={() => setMode("drive")}
+          >
+            <span className="step-num">▶</span>
+            Drive
+          </button>
         </nav>
         <div className="sidebar-footer">
           {trackLength !== null && (
@@ -698,7 +708,9 @@ export function App() {
         </div>
       </aside>
 
-      {mode === "analyze" && analyzeModel ? (
+      {mode === "drive" && analyzeModel ? (
+        <DriveView model={analyzeModel} />
+      ) : mode === "analyze" && analyzeModel ? (
         <AnalyzeView model={analyzeModel} image={image} metersPerPixel={m} />
       ) : (
         <>

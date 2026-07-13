@@ -5,9 +5,27 @@ karting track and get a driveable, physics-simulated track with optimal racing
 lines, corner-by-corner coaching, and F1-style telemetry. Browser-only, no
 backend.
 
-## Status: Phase 2 — Racing Line + Coaching
+## Status: Phase 3 — Kart Physics
 
-**Phase 2 (current):** the Analyze view computes an optimal racing line over
+**Phase 3 (current):** drive the track with the keyboard and race a heuristic
+AI on the optimal line.
+
+- 2D dynamic bicycle model, fixed 120Hz timestep, fully deterministic
+- Kart-specific dynamics: locked rear axle with inside-rear scrub (released
+  by steering weight-jacking), rear-only brakes on single-speed classes,
+  low-speed kinematic blend to avoid the slip-angle singularity
+- Tires: linear cornering stiffness + saturation at μ·Fz, friction-circle
+  coupling between drive/brake and lateral grip
+- Engine classes from approximated dyno curves: KA100, Rotax Max, X30,
+  KZ 125 shifter (auto-shift) — rev limiter, clutch, sprocket gearing
+- Tunable kart editor (weight, grip, sprockets) with saveable JSON presets
+- Keyboard driving (WASD/arrows) with analog throttle/brake/steer ramps,
+  live HUD (speed, rpm, gear, lap timer), lap board, off-track grass physics
+- Heuristic AI driver: pure pursuit + curvature feedforward on the Phase 2
+  line, chasing its speed profile with braking-aware targets, counter-steer
+  and trail-braking technique — laps within ~20% of the theoretical optimum
+
+**Phase 2:** the Analyze view computes an optimal racing line over
 any track model and explains it.
 
 - Minimum-curvature racing line (linearized curvature QP, coarse-to-fine
