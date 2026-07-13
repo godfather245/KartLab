@@ -1,1 +1,80 @@
 # KartLab
+
+Browser-based karting simulator & AI race engineer. Upload an image of any
+karting track and get a driveable, physics-simulated track with optimal racing
+lines, corner-by-corner coaching, and F1-style telemetry. Browser-only, no
+backend.
+
+## Status: Phase 1 — Track Builder
+
+Any track image → clean, calibrated vector track model. This is the foundation
+every other module consumes.
+
+- Image upload (photo / satellite screenshot / hand-drawn map)
+- Boundary extraction via OpenCV.js (edge detection + contours), user-guided,
+  with a fully manual draw mode as fallback
+- Real-world scale calibration (mark a known distance)
+- Vector track model: centerline spline, left/right widths, surface type per
+  segment — serialized as JSON, the shareable track format
+- Manual correction: draggable control points, insert/delete, smooth, resample
+- Start/finish line placement + track direction
+- Save/load tracks as JSON
+
+## Development
+
+```bash
+npm install
+npm run dev      # start the app
+npm test         # unit tests (spline, geometry, serialization)
+npm run build    # typecheck + production build
+```
+
+## Using the Track Builder
+
+1. **Upload** a top-down track image (or load a saved track JSON).
+2. **Extract** — OpenCV detects edge contours; click the outer and inner track
+   boundaries, then build the centerline. If the image is too messy, switch to
+   manual mode and click the centerline around the track.
+3. **Calibrate** — click two points a known distance apart (e.g. the main
+   straight) and enter the distance in meters.
+4. **Edit** — drag control points, double-click to insert, Delete to remove,
+   adjust per-point left/right widths and surface type.
+5. **Start/Finish** — click the centerline to place the line; reverse the
+   driving direction if needed.
+6. **Export** — save the track as JSON.
+
+## Track JSON schema (formatVersion 1)
+
+Units are meters; coordinates use the source image frame (origin top-left,
+y down). The centerline is a closed loop of Catmull-Rom control points ordered
+in the direction of travel; see [src/track/types.ts](src/track/types.ts).
+
+```jsonc
+{
+  "formatVersion": 1,
+  "name": "My Track",
+  "units": "meters",
+  "closed": true,
+  "direction": "cw",
+  "startFinishIndex": 12,
+  "scale": { "metersPerPixel": 0.21, "calibrated": true },
+  "image": { "width": 1400, "height": 900 },
+  "centerline": [
+    { "x": 103.2, "y": 55.1, "leftWidth": 4.1, "rightWidth": 3.8, "surface": "tarmac" }
+  ]
+}
+```
+
+## Architecture
+
+```
+src/
+├── track/       # image import, boundary detection, vector track model  ← Phase 1
+├── physics/     # kart physics engine (fixed 120Hz timestep)            ← Phase 3
+├── optimizer/   # racing line & lap-time optimization                   ← Phase 2
+├── coaching/    # feedback engine (rule-based + optional LLM)           ← Phase 2+
+├── telemetry/   # recording, analysis, replays                          ← Phase 4
+├── ai/          # AI drivers (heuristic + RL)                           ← Phase 3+
+├── render/      # canvas rendering
+└── ui/          # React components
+```
