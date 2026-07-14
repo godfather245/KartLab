@@ -46,8 +46,11 @@ export function CanvasEditor({
 
   const dpr = window.devicePixelRatio || 1;
 
-  // fit the view when the content (image or loaded track) first appears
-  const fitKey = scene.image ?? (scene.centerline.length >= 3 ? scene.centerline : null);
+  // fit the view when the content (image or loaded track) first appears.
+  // The key must be stable across edits — keying on the centerline array
+  // identity would re-fit (and yank the viewport) on every point drag.
+  const fitKey: unknown =
+    scene.image ?? (scene.centerline.length >= 3 || scene.manualPoints.length > 0 ? "content" : null);
   useEffect(() => {
     if (!fitKey || fittedRef.current === fitKey || !containerRef.current) return;
     fittedRef.current = fitKey;

@@ -157,6 +157,42 @@ describe("AI driver on the stadium track", () => {
     expect(offTrackSteps / steps).toBeLessThan(0.08);
   });
 
+  it("doesn't count a lap unless the kart actually went around (cut guard)", () => {
+    const analysis = analyzeTrack(stadiumTrack());
+    const sim = new Simulation(analysis);
+    const kart = sim.addKart("p", defaultKart("ka100"), null, 0);
+    const n = analysis.line.points.length;
+    const place = (idx: number) => {
+      kart.state.x = analysis.line.points[idx].x;
+      kart.state.y = analysis.line.points[idx].y;
+      kart.nearestIdx = idx;
+    };
+
+    // opening crossing arms the timer but scores nothing
+    place(n - 2);
+    sim.step();
+    place(2);
+    sim.step();
+    expect(kart.lapStartTime).not.toBeNull();
+    expect(kart.lapCount).toBe(0);
+
+    // dart back across the line without going around → still no lap
+    place(n - 2);
+    sim.step();
+    place(2);
+    sim.step();
+    expect(kart.lapCount).toBe(0);
+
+    // go around properly → the lap counts
+    for (let i = 8; i < n; i += 6) {
+      place(i);
+      sim.step();
+    }
+    place(2);
+    sim.step();
+    expect(kart.lapCount).toBe(1);
+  });
+
   it("simulation is deterministic end-to-end", () => {
     const run = () => {
       const analysis = analyzeTrack(stadiumTrack());

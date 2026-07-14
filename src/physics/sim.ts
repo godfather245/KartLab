@@ -26,6 +26,8 @@ export interface SimKart {
   offTrack: boolean;
   /** lap progress along the centerline, meters */
   progress: number;
+  /** crossed the half-distance mark this lap (guards against cut "laps") */
+  passedHalf: boolean;
   lapStartTime: number | null;
   currentLapTime: number;
   lastLap: number | null;
@@ -63,6 +65,7 @@ export class Simulation {
       nearestIdx: idx,
       offTrack: false,
       progress: this.analysis.line.s[idx],
+      passedHalf: false,
       lapStartTime: null,
       currentLapTime: 0,
       lastLap: null,
@@ -91,6 +94,7 @@ export class Simulation {
     kart.state = createKartState(p.x, p.y, Math.atan2(q.y - p.y, q.x - p.x));
     kart.nearestIdx = idx;
     kart.progress = line.s[idx];
+    kart.passedHalf = false;
     kart.lapStartTime = null;
     kart.currentLapTime = 0;
   }
@@ -152,15 +156,22 @@ export class Simulation {
     if (kart.lapStartTime !== null) {
       kart.currentLapTime = this.time - kart.lapStartTime;
     }
-    // crossed start/finish going forward
+    // local forward crossing of the half-distance mark
+    if (prev < L * 0.5 && s >= L * 0.5 && s - prev < L * 0.2) {
+      kart.passedHalf = true;
+    }
+    // crossed start/finish going forward; a lap only counts if the kart
+    // actually went around (cutting across the infield resets the timer
+    // without scoring)
     if (prev > L * 0.9 && s < L * 0.1) {
-      if (kart.lapStartTime !== null) {
+      if (kart.lapStartTime !== null && kart.passedHalf) {
         const lap = this.time - kart.lapStartTime;
         kart.lastLap = lap;
         kart.bestLap = kart.bestLap === null ? lap : Math.min(kart.bestLap, lap);
         kart.lapCount++;
       }
       kart.lapStartTime = this.time;
+      kart.passedHalf = false;
     }
   }
 }

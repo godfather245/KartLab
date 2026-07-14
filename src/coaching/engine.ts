@@ -59,9 +59,10 @@ export function compareLaps(
     const next = corners[(c + 1) % corners.length];
 
     // window: from this corner's braking zone to the next corner's entry,
-    // so exit-speed deficits carried down the straight are attributed here
+    // so exit-speed deficits carried down the straight are attributed here.
+    // With a single corner the window is the whole lap.
     const windowStart = corner.brakeStart ?? corner.entry;
-    const windowEnd = corners.length > 1 ? next.entry : windowStart;
+    const windowEnd = corners.length > 1 ? next.entry : (windowStart - 1 + n) % n;
     let timeCost = 0;
     for (let i = windowStart; i !== windowEnd; i = (i + 1) % n) {
       timeCost += ds(i) * (1 / Math.max(driven.v[i], 0.5) - 1 / Math.max(optimal.v[i], 0.5));

@@ -97,10 +97,20 @@ export function SpeedGraph({ line, profile, driven, corners, hoverIdx, onHover }
 
         {corners.map((c) => {
           const x1 = xAt(line.s[c.entry]);
-          const x2 = c.exit >= c.entry ? xAt(line.s[c.exit]) : width - PAD.r;
+          const wrapped = c.exit < c.entry; // corner straddles start/finish
+          const x2 = wrapped ? width - PAD.r : xAt(line.s[c.exit]);
           return (
             <g key={c.number}>
               <rect x={x1} y={PAD.t} width={Math.max(2, x2 - x1)} height={plotH} fill="rgba(255,255,255,0.045)" />
+              {wrapped && (
+                <rect
+                  x={PAD.l}
+                  y={PAD.t}
+                  width={Math.max(2, xAt(line.s[c.exit]) - PAD.l)}
+                  height={plotH}
+                  fill="rgba(255,255,255,0.045)"
+                />
+              )}
               <text x={xAt(line.s[c.apex])} y={PAD.t - 4} className="axis-label" textAnchor="middle">
                 T{c.number}
               </text>

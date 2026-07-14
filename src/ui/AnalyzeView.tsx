@@ -131,6 +131,12 @@ export function AnalyzeView({ model, image, metersPerPixel }: AnalyzeViewProps) 
             <dd className="num">{Math.round(line.length)} m</dd>
           </div>
         </dl>
+        {!model.scale.calibrated && (
+          <p className="warn">
+            ⚠ Track is uncalibrated, so units are raw pixels — speeds and lap times aren’t
+            physical. Calibrate in Build → Calibrate for real numbers.
+          </p>
+        )}
         <p className="hint">
           Minimum-curvature line, KA100-class point-mass model (μ {kart.mu}). True optimal
           control arrives in Phase 7.

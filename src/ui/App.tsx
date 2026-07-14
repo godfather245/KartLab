@@ -293,7 +293,14 @@ export function App() {
     const l = leftW;
     setLeftW([...rightW].reverse());
     setRightW([...l].reverse());
-    setSurfaces((prev) => [...prev].reverse());
+    // surfaces belong to the segment STARTING at each point; after reversal
+    // the segment starting at new point j is the old segment n-2-j, which is
+    // the plain-reversed array rotated left by one
+    setSurfaces((prev) => {
+      const rev = [...prev].reverse();
+      rev.push(rev.shift()!);
+      return rev;
+    });
     if (startIdx !== null) setStartIdx(n - 1 - startIdx);
     if (selectedPoint !== null) setSelectedPoint(n - 1 - selectedPoint);
   }

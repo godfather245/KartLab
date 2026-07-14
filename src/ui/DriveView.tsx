@@ -67,7 +67,10 @@ export function DriveView({ model }: DriveViewProps) {
     if (!canvas || !container) return;
 
     const keys = new Set<string>();
+    const isFormField = (t: EventTarget | null) =>
+      t instanceof HTMLElement && ["INPUT", "SELECT", "TEXTAREA"].includes(t.tagName);
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isFormField(e.target)) return; // don't drive while typing in the panel
       const k = e.key.toLowerCase();
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", " "].includes(k)) {
         e.preventDefault();
@@ -244,6 +247,12 @@ export function DriveView({ model }: DriveViewProps) {
             <dd className="num">{board?.playerLaps ?? 0}</dd>
           </div>
         </dl>
+        {!model.scale.calibrated && (
+          <p className="warn">
+            ⚠ Track is uncalibrated (pixel units) — physics will feel wrong. Calibrate in
+            Build → Calibrate.
+          </p>
+        )}
         <p className="hint">
           Ideal lap for this kart’s class: ~{analysis.profile.lapTime.toFixed(2)}s. Click the
           track first so keys register.
