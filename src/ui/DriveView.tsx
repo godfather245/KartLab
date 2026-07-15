@@ -12,12 +12,15 @@ import {
   type KartSpec,
 } from "../physics";
 import { drawKart, fitTrack, renderStaticTrack } from "../render/driveRenderer";
+import { CAMERA_MODES, Drive3D, type CameraMode } from "../render3d/scene";
 import type { TrackModel } from "../track/types";
 import { downloadText, readTextFile } from "./files";
 
 interface DriveViewProps {
   model: TrackModel;
 }
+
+type ViewMode = "3d" | "map";
 
 interface LapBoard {
   playerLast: number | null;
@@ -36,17 +39,40 @@ interface LapBoard {
 const fmt = (t: number | null) =>
   t === null ? "—" : `${Math.floor(t / 60) > 0 ? `${Math.floor(t / 60)}:` : ""}${(t % 60).toFixed(2).padStart(t >= 60 ? 5 : 1, "0")}s`;
 
-/** Keyboard driving with analog input ramps, fixed-step sim, rAF rendering. */
+const CAMERA_LABELS: Record<CameraMode, string> = {
+  chase: "Chase",
+  cockpit: "Cockpit",
+  tv: "TV",
+};
+
+/**
+ * Drive the track: 3D chase/cockpit/TV view by default (Phase 4), with the
+ * top-down 2D map view kept as a toggle. Keyboard driving with analog input
+ * ramps; fixed-step sim; rendering decoupled at rAF rate.
+ */
 export function DriveView({ model }: DriveViewProps) {
   const analysis = useMemo(() => analyzeTrack(model), [model]);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const canvas3dRef = useRef<HTMLCanvasElement>(null);
+  const canvasMapRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [spec, setSpec] = useState<KartSpec>(() => defaultKart("ka100"));
   const [aiEnabled, setAiEnabled] = useState(true);
   const [showLine, setShowLine] = useState(true);
+  const [viewMode, setViewMode] = useState<ViewMode>("3d");
+  const [cameraMode, setCameraMode] = useState<CameraMode>("chase");
   const [board, setBoard] = useState<LapBoard | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // live refs so the render loop reads current values without re-mounting
+  const viewModeRef = useRef(viewMode);
+  viewModeRef.current = viewMode;
+  const cameraModeRef = useRef(cameraMode);
+  cameraModeRef.current = cameraMode;
+  const showLineRef = useRef(showLine);
+  showLineRef.current = showLine;
+  const sceneRef = useRef<Drive3D | null>(null);
+  const rebuildStaticRef = useRef<(() => void) | null>(null);
 
   // sim lives in a ref; recreated when the track, kart, or AI toggle changes
   const simRef = useRef<Simulation | null>(null);
@@ -60,11 +86,16 @@ export function DriveView({ model }: DriveViewProps) {
     simRef.current = sim;
   }, [analysis, spec, aiEnabled]);
 
-  // main loop: keyboard → ramped inputs → sim.advance → draw
+  // main loop: keyboard → ramped inputs → sim.advance → draw (3D or map)
   useEffect(() => {
-    const canvas = canvasRef.current;
+    const canvas3d = canvas3dRef.current;
+    const canvasMap = canvasMapRef.current;
     const container = containerRef.current;
-    if (!canvas || !container) return;
+    if (!canvas3d || !canvasMap || !container) return;
+
+    const scene3d = new Drive3D(canvas3d, analysis, model);
+    scene3d.setLineVisible(showLineRef.current);
+    sceneRef.current = scene3d;
 
     const keys = new Set<string>();
     const isFormField = (t: EventTarget | null) =>
@@ -76,6 +107,10 @@ export function DriveView({ model }: DriveViewProps) {
         e.preventDefault();
       }
       if (k === "r") simRef.current?.resetKart("player");
+      if (k === "c") {
+        setCameraMode((m) => CAMERA_MODES[(CAMERA_MODES.indexOf(m) + 1) % CAMERA_MODES.length]);
+      }
+      if (k === "v") setViewMode((v) => (v === "3d" ? "map" : "3d"));
       keys.add(k);
     };
     const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
@@ -87,15 +122,17 @@ export function DriveView({ model }: DriveViewProps) {
     let view = fitTrack(analysis, 100, 100);
 
     const rebuildStatic = () => {
-      canvas.width = container.clientWidth * dpr;
-      canvas.height = container.clientHeight * dpr;
-      view = fitTrack(analysis, canvas.width, canvas.height);
+      canvasMap.width = container.clientWidth * dpr;
+      canvasMap.height = container.clientHeight * dpr;
+      view = fitTrack(analysis, canvasMap.width, canvasMap.height);
       staticLayer = document.createElement("canvas");
-      staticLayer.width = canvas.width;
-      staticLayer.height = canvas.height;
-      renderStaticTrack(staticLayer, analysis, view, showLine);
+      staticLayer.width = canvasMap.width;
+      staticLayer.height = canvasMap.height;
+      renderStaticTrack(staticLayer, analysis, view, showLineRef.current);
+      scene3d.resize(container.clientWidth, container.clientHeight);
     };
     rebuildStatic();
+    rebuildStaticRef.current = rebuildStatic;
     const ro = new ResizeObserver(rebuildStatic);
     ro.observe(container);
 
@@ -134,11 +171,14 @@ export function DriveView({ model }: DriveViewProps) {
       sim.setInputs("player", { throttle, brake, steer });
       sim.advance(dt);
 
-      // draw
-      const ctx = canvas.getContext("2d")!;
-      if (staticLayer) ctx.drawImage(staticLayer, 0, 0);
-      for (const kart of sim.karts) {
-        drawKart(ctx, view, kart.state, kart.id === "player" ? "#e10600" : "#4da3ff", kart.offTrack);
+      if (viewModeRef.current === "3d") {
+        scene3d.update(sim.karts, "player", cameraModeRef.current, dt);
+      } else {
+        const ctx = canvasMap.getContext("2d")!;
+        if (staticLayer) ctx.drawImage(staticLayer, 0, 0);
+        for (const kart of sim.karts) {
+          drawKart(ctx, view, kart.state, kart.id === "player" ? "#e10600" : "#4da3ff", kart.offTrack);
+        }
       }
 
       // HUD state at ~8Hz
@@ -170,8 +210,17 @@ export function DriveView({ model }: DriveViewProps) {
       ro.disconnect();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      sceneRef.current = null;
+      rebuildStaticRef.current = null;
+      scene3d.dispose();
     };
-  }, [analysis, showLine]);
+  }, [analysis, model]);
+
+  // racing-line toggle without tearing the scene down
+  useEffect(() => {
+    sceneRef.current?.setLineVisible(showLine);
+    rebuildStaticRef.current?.();
+  }, [showLine]);
 
   async function onLoadPreset(file: File) {
     setError(null);
@@ -188,7 +237,8 @@ export function DriveView({ model }: DriveViewProps) {
     <div className="analyze">
       <div className="analyze-main">
         <div className="drive-canvas" ref={containerRef}>
-          <canvas ref={canvasRef} />
+          <canvas ref={canvas3dRef} style={{ display: viewMode === "3d" ? "block" : "none" }} />
+          <canvas ref={canvasMapRef} style={{ display: viewMode === "map" ? "block" : "none" }} />
           {board && (
             <div className="hud">
               <div className="hud-speed num">
@@ -217,8 +267,13 @@ export function DriveView({ model }: DriveViewProps) {
             </span>
             <span>
               <kbd>A</kbd>
-              <kbd>D</kbd>/<kbd>←</kbd>
-              <kbd>→</kbd> steer
+              <kbd>D</kbd> steer
+            </span>
+            <span>
+              <kbd>C</kbd> camera
+            </span>
+            <span>
+              <kbd>V</kbd> map
             </span>
             <span>
               <kbd>R</kbd> reset
@@ -257,6 +312,33 @@ export function DriveView({ model }: DriveViewProps) {
           Ideal lap for this kart’s class: ~{analysis.profile.lapTime.toFixed(2)}s. Click the
           track first so keys register.
         </p>
+
+        <div className="row">
+          <label>View</label>
+          <div className="seg">
+            <button className={viewMode === "3d" ? "active" : ""} onClick={() => setViewMode("3d")}>
+              3D
+            </button>
+            <button className={viewMode === "map" ? "active" : ""} onClick={() => setViewMode("map")}>
+              Map
+            </button>
+          </div>
+        </div>
+        {viewMode === "3d" && (
+          <div className="row">
+            <label>Camera</label>
+            <select
+              value={cameraMode}
+              onChange={(e) => setCameraMode(e.target.value as CameraMode)}
+            >
+              {CAMERA_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {CAMERA_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <label className="check-row">
           <input type="checkbox" checked={aiEnabled} onChange={(e) => setAiEnabled(e.target.checked)} />

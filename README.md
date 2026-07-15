@@ -5,9 +5,27 @@ karting track and get a driveable, physics-simulated track with optimal racing
 lines, corner-by-corner coaching, and F1-style telemetry. Browser-only, no
 backend.
 
-## Status: Phase 3 — Kart Physics
+## Status: Phase 4 — 3D Driving Engine
 
-**Phase 3 (current):** drive the track with the keyboard and race a heuristic
+**Phase 4 (current):** the drive view is now full 3D — chase/cockpit/TV
+cameras over a procedurally generated track, like an F1 sim, except the
+track is whatever you upload. The physics and racing-line math are unchanged;
+only the rendering moved.
+
+- Procedural 3D track mesh from the vector track model: road surface, white
+  edge lines, red/white kerbs through detected corners, grass apron,
+  alternating barrier walls, checkered start/finish, corner number boards
+- Optional per-point elevation in the track schema (flat by default; real
+  DEM import lands in Phase 6)
+- Procedural low-poly kart: steering front wheels, speed-spun tires,
+  cosmetic chassis roll/pitch, soft blob shadow — player red, AI blue
+- Camera rig: chase (smoothed, speed-based FOV), cockpit, and sticky
+  trackside TV cameras — cycle with C
+- Phase 2 racing line rendered as a phase-colored ribbon on the road
+  (toggleable), HUD overlaid on the 3D view
+- The top-down 2D map view is kept as a toggle (V) for orientation
+
+**Phase 3:** drive the track with the keyboard and race a heuristic
 AI on the optimal line.
 
 - 2D dynamic bicycle model, fixed 120Hz timestep, fully deterministic

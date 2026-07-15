@@ -35,6 +35,11 @@ export interface CenterlinePoint {
   rightWidth: number;
   /** surface of the segment starting at this point */
   surface: SurfaceType;
+  /**
+   * optional elevation, meters above the track datum. Cosmetic for the 3D
+   * view in v1 (physics stays 2D); real DEM import arrives in Phase 6.
+   */
+  elevation?: number;
 }
 
 export interface TrackModel {

@@ -49,7 +49,11 @@ export function parseTrack(json: string): TrackModel {
     const surface: SurfaceType = SURFACE_TYPES.includes(pt.surface as SurfaceType)
       ? (pt.surface as SurfaceType)
       : "tarmac";
-    return { x, y, leftWidth, rightWidth, surface };
+    const out: CenterlinePoint = { x, y, leftWidth, rightWidth, surface };
+    if (typeof pt.elevation === "number" && Number.isFinite(pt.elevation)) {
+      out.elevation = pt.elevation;
+    }
+    return out;
   });
 
   const startFinishIndex =

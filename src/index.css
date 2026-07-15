@@ -626,6 +626,26 @@ kbd {
   color: var(--text);
 }
 
+.seg {
+  display: flex;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.seg button {
+  border: none;
+  border-radius: 0;
+  padding: 7px 14px;
+  background: none;
+}
+
+.seg button.active {
+  background: var(--accent);
+  font-weight: 600;
+}
+
 .check-row {
   display: flex;
   align-items: center;
